@@ -158,6 +158,16 @@ header,main{min-width:0}
 .vtag{display:inline-block;font-size:12px;font-weight:600;border-radius:99px;padding:2px 9px;margin-left:6px;background:#e3f4e1;color:#1b6e14;border:1px solid #1b6e14}
 @media(max-width:760px){#addstay{order:2;padding:8px 10px}#addstay .full{display:none}#addstay .short{display:inline}}
 @media(max-width:760px){.who{margin-left:auto}}
+
+/* ---- government approved stays in orange ---- */
+.chip[data-t=govt][aria-pressed=true]{background:#f26b00;border-color:#f26b00;color:#14232b}
+.dot .gv{display:flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;background:#f26b00;color:#fff;font-size:15px;font-weight:800;border:2px solid #fff;box-shadow:0 0 0 2px #14232b}
+.card.gov{border-left-color:#f26b00;background:#fff8f0}
+.card.gov:hover{border-color:#f26b00}
+.vtag{background:#ffe9d4;color:#7a3300;border:1px solid #f26b00}
+.marker-cluster-small,.marker-cluster-medium,.marker-cluster-large{background-color:rgba(20,35,43,.25)}
+.marker-cluster-small div,.marker-cluster-medium div,.marker-cluster-large div{background-color:#14232b;color:#fff;font-weight:700}
+@media(max-width:760px){.chips{flex-wrap:wrap;overflow:visible}}
 </style>
 </head>
 <body>
@@ -192,6 +202,7 @@ header,main{min-width:0}
     <button class="chip" data-t="all" aria-pressed="true">All</button>
     <button class="chip" data-t="story" aria-pressed="false"><i style="background:var(--story)"></i>Stories</button>
     <button class="chip" data-t="stay" aria-pressed="false"><i style="background:var(--stay)"></i>Stays</button>
+    <button class="chip" data-t="govt" aria-pressed="false"><i style="background:#f26b00"></i>✔ Govt approved stays</button>
     <button class="chip" data-t="food" aria-pressed="false"><i style="background:var(--food)"></i>Food</button>
     <select id="dietf" hidden aria-label="Food type"><option value="veg">Veg</option><option value="nonveg">Non-veg</option><option value="both" selected>Both</option></select>
   </div>
@@ -211,7 +222,7 @@ header,main{min-width:0}
   <button class="ghost" id="locate" type="button" style="margin-top:8px">Use my current location</button>
   <label for="ftype">What are you sharing?</label>
   <select id="ftype"><option value="story">A story or tip</option><option value="stay">A stay I can host</option><option value="food">A local meal or food spot</option></select>
-  <div id="dietbox" style="display:none"><label for="fdiet">Food type</label><select id="fdiet"><option value="veg">Veg</option><option value="nonveg">Non-veg</option><option value="both">Both (veg and non-veg)</option></select></div>
+  <div id="dietbox" style="display:none"><label for="fdiet">Food type</label><select id="fdiet"><option value="">Choose…</option><option value="veg">Veg</option><option value="nonveg">Non-veg</option><option value="both">Both (veg and non-veg)</option></select></div>
   <p class="hint" id="stayhint" style="display:none">Everyone can see the pin. For a stay, place it near your area rather than exactly on your home.</p>
   <label for="ftitle">Title</label><input id="ftitle" maxlength="80">
   <label for="ftext">Details</label><textarea id="ftext" rows="4" maxlength="800"></textarea>
@@ -277,6 +288,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 let posts=[],user=null,pin=null,formOpen=false;
 let filter='all';
 const DIET={veg:'Veg',nonveg:'Non-veg',both:'Veg & non-veg'};
+const inFilter=p=>filter==='all'||(filter==='govt'?!!p.verified:p.type===filter);
 const dietOk=p=>$('dietf').value==='both'||p.diet===$('dietf').value||p.diet==='both';
 const vHtml=p=>p.verified?`<span class="vtag">✔ ${esc(p.verified_label||'Govt-registered homestay')}</span>`:'';
 const dietHtml=p=>p.type==='food'&&p.diet?`<span class="dtag d-${esc(p.diet)}">${DIET[p.diet]||''}</span>`:'';
@@ -290,8 +302,8 @@ function render(){
   $('dietf').hidden=filter!=='food';
   layer.clearLayers();
   const b=map.getBounds(),vis=[],ms=[];
-  posts.filter(p=>(filter==='all'||p.type===filter)&&(filter!=='food'||dietOk(p))).forEach(p=>{
-    ms.push(L.marker([p.lat,p.lng],{icon:L.divIcon({className:'dot',html:`<span style="background:${COLORS[p.type]}"></span>`,iconSize:[18,18]})}).on('click',()=>show(p)));
+  posts.filter(p=>inFilter(p)&&(filter!=='food'||dietOk(p))).forEach(p=>{
+    ms.push(L.marker([p.lat,p.lng],{icon:p.verified?L.divIcon({className:'dot',html:'<span class="gv">✔</span>',iconSize:[26,26]}):L.divIcon({className:'dot',html:`<span style="background:${COLORS[p.type]}"></span>`,iconSize:[18,18]})}).on('click',()=>show(p)));
     if(b.contains([p.lat,p.lng]))vis.push(p);
   });
   layer.addLayers(ms);
@@ -302,7 +314,7 @@ function render(){
 const photoUrl=x=>sb.storage.from('photos').getPublicUrl(x).data.publicUrl;
 const thumb=p=>p.photo_paths&&p.photo_paths.length?`<img class="thumb" src="${esc(photoUrl(p.photo_paths[0]))}" alt="" loading="lazy">`:'';
 const priceHtml=p=>p.price!=null?`<div class="meta">$${esc(p.price)} ${p.type==='stay'?'per night':'per meal'}</div>`:'';
-const cardHtml=p=>`<div class="card t-${esc(p.type)}" data-id="${esc(p.id)}"><span class="tag" style="background:${COLORS[p.type]}">${LABEL[p.type]}</span>${dietHtml(p)}${vHtml(p)}${thumb(p)}<h3>${esc(p.title)}</h3><p>${esc(p.body)}</p>${priceHtml(p)}</div>`;
+const cardHtml=p=>`<div class="card t-${esc(p.type)}${p.verified?' gov':''}" data-id="${esc(p.id)}"><span class="tag" style="background:${COLORS[p.type]}">${LABEL[p.type]}</span>${dietHtml(p)}${vHtml(p)}${thumb(p)}<h3>${esc(p.title)}</h3><p>${esc(p.body)}</p>${priceHtml(p)}</div>`;
 
 const RT={car:{color:'#c8452d',path:'routed-car',gm:'driving'},foot:{color:'#1e8a8a',path:'routed-foot',gm:'walking'},bike:{color:'#e08e1b',path:'routed-bike',gm:'bicycling'},transit:{gm:'transit'}};
 let dest=null,origin=null,rmode='car',rcache={},pickStart=false,lastReq=0;
@@ -481,7 +493,8 @@ function show(p){
   el.innerHTML=`<strong>${esc(p.title)}</strong><br>${esc(p.body)}${priceHtml(p)}${dietHtml(p)?'<div style="margin-top:6px">'+dietHtml(p)+'</div>':''}${vHtml(p)?'<div style="margin-top:6px">'+vHtml(p)+'</div>':''}`;
   const gl=gallery(p,false);if(gl)el.appendChild(gl);
   const rb=document.createElement('button');rb.className='ghost';rb.style.marginTop='8px';rb.textContent='Directions';rb.onclick=()=>openRoute(p);el.appendChild(rb);
-  if(user&&p.user_id===user.id){
+  if(user&&p.user_id===user.id&&p.verified){const n=document.createElement('p');n.className='hint';n.textContent='Government-registered listing. Manage it from Add Stay.';el.appendChild(n)}
+  else if(user&&p.user_id===user.id){
     const r=document.createElement('div');r.className='row';r.style.marginTop='8px';
     const e=document.createElement('button');e.className='ghost';e.style.padding='4px 10px';e.textContent='Edit my post';e.onclick=()=>startEdit(p);
     const d=document.createElement('button');d.className='del';d.style.marginTop='0';d.textContent='Delete my post';d.onclick=()=>del(p);
@@ -536,7 +549,7 @@ function drawSug(){
 }
 function goPost(p){
   hideSug();$('q').value=p.title;$('q').blur();
-  if(filter!=='all'&&filter!==p.type){filter='all';document.querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed',c.dataset.t==='all'));render()}
+  if(!inFilter(p)){filter='all';document.querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed',c.dataset.t==='all'));render()}
   const ll=L.latLng(p.lat,p.lng),z=Math.max(map.getZoom(),15);
   if(map.getCenter().distanceTo(ll)<5&&map.getZoom()>=15){show(p);return}
   let done=false;const open=()=>{if(!done){done=true;show(p)}};
@@ -607,7 +620,7 @@ $('signup').onclick=()=>doAuth(true);
 $('add').onclick=()=>{if(!user){$('amsg').textContent='Log in first to share a place.';$('auth').showModal();return}if(editing)closeForm(true);formOpen=true;$('form').classList.add('open')};
 $('cancel').onclick=()=>closeForm(true);
 function closeForm(discard){formOpen=false;$('form').classList.remove('open');if(pin){map.removeLayer(pin);pin=null}
-  ['ftitle','ftext','fprice'].forEach(i=>$(i).value='');$('fdiet').value='both';resetMedia(discard===true);editing=null;$('formtitle').textContent='Share a place';$('save').textContent='Publish';$('pubmsg').textContent='';$('pinhint').textContent='Tap the map to drop a pin.'}
+  ['ftitle','ftext','fprice'].forEach(i=>$(i).value='');$('fdiet').value='';resetMedia(discard===true);editing=null;$('formtitle').textContent='Share a place';$('save').textContent='Publish';$('pubmsg').textContent='';$('pinhint').textContent='Tap the map to drop a pin.'}
 function hintPin(){const ll=pin.getLatLng();$('pinhint').textContent=`Pin set at ${ll.lat.toFixed(4)}, ${ll.lng.toFixed(4)}. Drag the pin to adjust.`}
 function setPin(ll){if(pin)map.removeLayer(pin);pin=L.marker(ll,{draggable:true}).addTo(map);pin.on('dragend',hintPin);hintPin()}
 map.on('click',e=>{if(!formOpen)return;setPin(e.latlng)});
@@ -675,7 +688,7 @@ function startEdit(p){
   editing=p;formOpen=true;$('form').classList.add('open');
   $('formtitle').textContent='Edit your post';$('save').textContent='Save changes';
   $('ftype').value=p.type;$('ftype').onchange();
-  $('ftitle').value=p.title;$('ftext').value=p.body||'';$('fdiet').value=p.diet||'both';$('fprice').value=p.price==null?'':p.price;
+  $('ftitle').value=p.title;$('ftext').value=p.body||'';$('fdiet').value=p.diet||'';$('fprice').value=p.price==null?'':p.price;
   setPin(L.latLng(p.lat,p.lng));map.setView([p.lat,p.lng],Math.max(map.getZoom(),14));
   pics=(p.photo_paths||[]).map(x=>({_existing:true,_path:x}));drawPics();
   oldVid=p.video_path||null;drawVid();
@@ -732,6 +745,7 @@ $('save').onclick=async()=>{
   if(!pin){$('pinhint').textContent='Drop a pin on the map first.';return}
   const title=$('ftitle').value.trim();if(!title){$('ftitle').focus();return}
   const type=$('ftype').value,ll=pin.getLatLng(),btn=$('save');
+  if(type==='food'&&!$('fdiet').value){$('pinhint').textContent='Choose Veg, Non-veg or Both for this food post.';$('pubmsg').textContent='Choose Veg, Non-veg or Both for this food post.';$('fdiet').focus();return}
   btn.disabled=true;btn.textContent=editing?'Saving…':'Publishing…';$('pubmsg').textContent='';
   try{
     await T(sb.auth.getSession(),10000,'Login check');
