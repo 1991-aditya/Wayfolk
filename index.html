@@ -168,6 +168,19 @@ header,main{min-width:0}
 .marker-cluster-small,.marker-cluster-medium,.marker-cluster-large{background-color:rgba(20,35,43,.25)}
 .marker-cluster-small div,.marker-cluster-medium div,.marker-cluster-large div{background-color:#14232b;color:#fff;font-weight:700}
 @media(max-width:760px){.chips{flex-wrap:wrap;overflow:visible}}
+
+/* ---- login gate, location screen, 10 km scope ---- */
+body.locked header,body.locked main{display:none}
+#gate,#locgate{position:fixed;inset:0;z-index:3000;overflow:auto;display:flex;align-items:center;justify-content:center;padding:16px;background:linear-gradient(135deg,#fff1cf 0%,#fde3d6 45%,#d9f1ec 100%)}
+#gate[hidden],#locgate[hidden]{display:none}
+.gatebox{background:#fff;border:1px solid var(--line);border-radius:18px;padding:20px;width:min(400px,100%);box-shadow:0 10px 40px rgba(20,35,43,.15);border-top:5px solid var(--sun)}
+.gbrand{display:flex;align-items:center;justify-content:center;gap:2px}
+.gbrand svg{width:120px;height:51px}
+.gbrand .brand{background:#14232b;border-radius:99px;padding:4px 18px 8px;font-weight:800;font-size:32px}
+.tagline.center{text-align:center;margin:6px 0 14px}
+#scopebar{order:9;flex:1 1 100%;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:#47585f}
+#scopebar[hidden]{display:none}
+#scopebar button{padding:3px 10px;font-size:13px}
 </style>
 </head>
 <body>
@@ -209,6 +222,7 @@ header,main{min-width:0}
   <button id="add"><span class="full">Share a place</span><span class="short">+ Share</span></button>
   <a id="addstay" href="host.html"><span class="full">Add Stay</span><span class="short">+ Stay</span></a>
   <span class="who" id="who"></span>
+  <div id="scopebar" hidden><span id="scopetxt"></span> <button class="ghost" id="scope" type="button"></button></div>
   <button class="ghost" id="authbtn">Log in</button>
 </header>
 <main>
@@ -245,15 +259,46 @@ header,main{min-width:0}
   <p class="hint" id="pubmsg" role="alert"></p>
 </section>
 
-<dialog id="auth">
-  <h2 style="margin:0">Welcome to Pathik</h2>
-  <p class="hint">Log in to share places. Browsing the map needs no account.</p>
-  <label for="em">Email</label><input id="em" type="email" autocomplete="email">
-  <label for="pw">Password (6+ characters)</label><input id="pw" type="password" autocomplete="current-password">
-  <p class="hint" id="amsg" role="status"></p>
-  <div class="row"><button id="login">Log in</button><button class="ghost" id="signup">Create account</button><button class="ghost" id="aclose">Close</button></div>
-  <div class="row" style="margin-top:8px"><button class="ghost" id="forgot" type="button">Forgot password?</button></div>
-</dialog>
+<section id="gate" hidden aria-label="Log in to Pathik">
+  <div class="gatebox">
+    <div class="gbrand"><svg class="walk" viewBox="0 0 94 40" width="94" height="40" aria-hidden="true" focusable="false">
+      <g class="fp" fill="#14232b">
+        <ellipse cx="6" cy="35" rx="3.4" ry="1.7" style="animation-delay:2s"/>
+        <ellipse cx="17" cy="32" rx="3.4" ry="1.7" style="animation-delay:1.6s"/>
+        <ellipse cx="28" cy="35" rx="3.4" ry="1.7" style="animation-delay:1.2s"/>
+        <ellipse cx="39" cy="32" rx="3.4" ry="1.7" style="animation-delay:.8s"/>
+        <ellipse cx="50" cy="35" rx="3.4" ry="1.7" style="animation-delay:.4s"/>
+        <ellipse cx="61" cy="32" rx="3.4" ry="1.7" style="animation-delay:0s"/>
+      </g>
+      <ellipse cx="80" cy="37.5" rx="11" ry="2" fill="#000" opacity=".18"/>
+      <g stroke="#000" stroke-linecap="round" fill="none" stroke-width="3.6">
+        <animateTransform attributeName="transform" type="translate" values="0 0;0 -1.2;0 0" dur=".45s" repeatCount="indefinite"/>
+        <circle cx="80" cy="7" r="4.2" fill="#000" stroke="none"/>
+        <line x1="80" y1="12" x2="80" y2="24"/>
+        <line x1="80" y1="14" x2="80" y2="23"><animateTransform attributeName="transform" type="rotate" values="-30 80 14;30 80 14;-30 80 14" dur=".9s" repeatCount="indefinite"/></line>
+        <line x1="80" y1="14" x2="80" y2="23"><animateTransform attributeName="transform" type="rotate" values="30 80 14;-30 80 14;30 80 14" dur=".9s" repeatCount="indefinite"/></line>
+        <line x1="80" y1="24" x2="80" y2="35"><animateTransform attributeName="transform" type="rotate" values="28 80 24;-28 80 24;28 80 24" dur=".9s" repeatCount="indefinite"/></line>
+        <line x1="80" y1="24" x2="80" y2="35"><animateTransform attributeName="transform" type="rotate" values="-28 80 24;28 80 24;-28 80 24" dur=".9s" repeatCount="indefinite"/></line>
+      </g>
+    </svg><span class="brand"><b class="s">Pa</b><b class="w">th</b><b class="g">ik</b></span></div>
+    <p class="tagline center">stay with locals, eat like locals....</p>
+    <h2 style="margin:0">Welcome to Pathik</h2>
+    <p class="hint">Log in to see stays, food and stories near you.</p>
+    <label for="em">Email</label><input id="em" type="email" autocomplete="email">
+    <label for="pw">Password (6+ characters)</label><input id="pw" type="password" autocomplete="current-password">
+    <p class="hint" id="amsg" role="status"></p>
+    <div class="row"><button id="login">Log in</button><button class="ghost" id="signup">Create account</button></div>
+    <div class="row" style="margin-top:8px"><button class="ghost" id="forgot" type="button">Forgot password?</button></div>
+  </div>
+</section>
+
+<section id="locgate" hidden aria-label="Location">
+  <div class="gatebox">
+    <h2 style="margin:0" id="loctitle">Finding places near you…</h2>
+    <p class="hint" id="locmsg">Allow location access when your browser asks. Pathik shows stays, food and stories within 10 km of you.</p>
+    <div class="row" id="locbtns" hidden><button id="locretry" type="button">Try again</button><button class="ghost" id="locskip" type="button">Continue without location</button><button class="ghost" id="locout" type="button">Log out</button></div>
+  </div>
+</section>
 
 <section id="route" aria-label="Directions" hidden>
   <div class="rhead"><strong id="rtitle"></strong><button id="rclose" class="ghost" type="button" aria-label="Close directions">✕</button></div>
@@ -302,7 +347,7 @@ function render(){
   $('dietf').hidden=filter!=='food';
   layer.clearLayers();
   const b=map.getBounds(),vis=[],ms=[];
-  posts.filter(p=>inFilter(p)&&(filter!=='food'||dietOk(p))).forEach(p=>{
+  posts.filter(p=>inScope(p)&&inFilter(p)&&(filter!=='food'||dietOk(p))).forEach(p=>{
     ms.push(L.marker([p.lat,p.lng],{icon:p.verified?L.divIcon({className:'dot',html:'<span class="gv">✔</span>',iconSize:[26,26]}):L.divIcon({className:'dot',html:`<span style="background:${COLORS[p.type]}"></span>`,iconSize:[18,18]})}).on('click',()=>show(p)));
     if(b.contains([p.lat,p.lng]))vis.push(p);
   });
@@ -389,7 +434,7 @@ document.querySelectorAll('.mode').forEach(b=>b.onclick=()=>{if(dest)setMode(b.d
 $('rclose').onclick=()=>{$('route').hidden=true;routeLayer.clearLayers();pickStart=false;dest=null};
 map.on('click',e=>{if(!pickStart||!dest)return;pickStart=false;origin=e.latlng;setMode(rmode==='transit'?'car':rmode)});
 let cur=null;
-function openAuth(msg){$('amsg').textContent=msg||'';$('auth').showModal()}
+function openAuth(msg){showGate(msg)}
 async function loadComments(p,box,pop){
   box.textContent='Loading comments…';
   try{
@@ -527,7 +572,7 @@ let sugItems=[],hl=-1;
 function matches(q){
   const n=norm(q);if(!n)return [];
   const sc=p=>{const t=norm(p.title);return t.startsWith(n)?0:t.split(/\s+/).some(w=>w.startsWith(n))?1:t.includes(n)?2:9};
-  return posts.map(p=>[sc(p),p]).filter(x=>x[0]<9).sort((a,b)=>a[0]-b[0]).slice(0,6).map(x=>x[1]);
+  return posts.filter(inScope).map(p=>[sc(p),p]).filter(x=>x[0]<9).sort((a,b)=>a[0]-b[0]).slice(0,6).map(x=>x[1]);
 }
 function hideSug(){$('sug').hidden=true;$('q').setAttribute('aria-expanded','false');hl=-1}
 function paintHl(){
@@ -561,6 +606,7 @@ async function placeSearch(q){
   try{
     const r=await (await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q='+encodeURIComponent(q))).json();
     if(!r.length){$('list').innerHTML='<div class="empty">No place found for that search. Try a nearby city name.</div>';return}
+    if(nearOnly){nearOnly=false;paintScope()}
     const bb=r[0].boundingbox.map(Number);map.flyToBounds([[bb[0],bb[2]],[bb[1],bb[3]]],{maxZoom:13});
   }catch{$('list').innerHTML='<div class="empty">Search needs an internet connection.</div>'}
 }
@@ -583,13 +629,55 @@ $('sf').onsubmit=e=>{
 };
 
 /* ---- auth ---- */
+let me=null,nearOnly=false,entered=false,locating=false,recovering=false;
+const RADIUS=10000,youLayer=L.layerGroup().addTo(map);
+const dkm=(a,b,c,d)=>{const t=x=>x*Math.PI/180,h=Math.sin(t(c-a)/2)**2+Math.cos(t(a))*Math.cos(t(c))*Math.sin(t(d-b)/2)**2;return 2*6371000*Math.asin(Math.sqrt(h))};
+const inScope=p=>!nearOnly||!me||dkm(me.lat,me.lng,p.lat,p.lng)<=RADIUS;
 function paintAuth(){$('who').textContent=user?user.email:'';$('authbtn').textContent=user?'Log out':'Log in'}
-sb.auth.getSession().then(({data})=>{user=data.session?.user||null;paintAuth();render()});
-sb.auth.onAuthStateChange((ev,s)=>{user=s?.user||null;paintAuth();render();
+function paintScope(){
+  $('scopebar').hidden=!me;
+  $('scopetxt').textContent=nearOnly?'Showing places within 10 km of you.':'Showing places everywhere.';
+  $('scope').textContent=nearOnly?'Show everywhere':'Back to 10 km';
+}
+function showGate(msg){document.body.classList.add('locked');$('gate').hidden=false;if(msg)$('amsg').textContent=msg}
+function applyAuth(){
+  const on=!!user;
+  document.body.classList.toggle('locked',!on);$('gate').hidden=on;
+  if(!on){entered=false;locating=false;me=null;nearOnly=false;$('locgate').hidden=true;posts=[];youLayer.clearLayers();map.closePopup();$('route').hidden=true;routeLayer.clearLayers();dest=null;render();return}
+  if(!entered&&!locating&&!recovering)startLocation();
+}
+function locFail(msg){locating=false;$('loctitle').textContent='Location needed';$('locmsg').textContent=msg+' Pathik shows places within 10 km of you.';$('locbtns').hidden=false}
+function startLocation(){
+  locating=true;
+  $('locgate').hidden=false;$('loctitle').textContent='Finding places near you…';
+  $('locmsg').textContent='Allow location access when your browser asks. Pathik shows stays, food and stories within 10 km of you.';$('locbtns').hidden=true;
+  if(!navigator.geolocation){locFail('This browser cannot share your location.');return}
+  navigator.geolocation.getCurrentPosition(pos=>{me={lat:pos.coords.latitude,lng:pos.coords.longitude};nearOnly=true;enterApp()},
+    err=>locFail(err.code===1?'Location permission was denied. Allow it in your browser settings and try again.':'Could not get your location. Please try again.'),
+    {enableHighAccuracy:true,timeout:15000,maximumAge:60000});
+}
+function enterApp(){
+  entered=true;locating=false;$('locgate').hidden=true;
+  map.invalidateSize();youLayer.clearLayers();
+  if(me){
+    L.circle([me.lat,me.lng],{radius:RADIUS,color:'#137a7a',weight:2,dashArray:'6 6',fillColor:'#137a7a',fillOpacity:.05,interactive:false}).addTo(youLayer);
+    L.circleMarker([me.lat,me.lng],{radius:8,color:'#fff',weight:3,fillColor:'#2563eb',fillOpacity:1,interactive:false}).addTo(youLayer);
+    map.fitBounds(L.latLng(me.lat,me.lng).toBounds(RADIUS*2));
+  }
+  paintScope();load();
+}
+$('locretry').onclick=startLocation;
+$('locskip').onclick=()=>{me=null;nearOnly=false;enterApp()};
+$('locout').onclick=()=>sb.auth.signOut();
+$('scope').onclick=()=>{nearOnly=!nearOnly;paintScope();if(nearOnly&&me)map.fitBounds(L.latLng(me.lat,me.lng).toBounds(RADIUS*2));render()};
+sb.auth.getSession().then(({data})=>{user=data.session?.user||null;paintAuth();applyAuth()});
+sb.auth.onAuthStateChange((ev,s)=>{
+  user=s?.user||null;paintAuth();
+  if(ev==='PASSWORD_RECOVERY'){recovering=true;$('npmsg').textContent='';$('newpw').showModal()}
+  setTimeout(()=>{applyAuth();if(entered)render()},0);
   if(cur&&map.hasLayer(cur.pop))setTimeout(()=>loadComments(cur.p,cur.box,cur.pop),0);
-  if(ev==='PASSWORD_RECOVERY'){$('auth').close();$('npmsg').textContent='';$('newpw').showModal()}});
-$('authbtn').onclick=()=>{if(user){sb.auth.signOut()}else{$('amsg').textContent='';$('auth').showModal()}};
-$('aclose').onclick=()=>$('auth').close();
+});
+$('authbtn').onclick=()=>{if(user)sb.auth.signOut()};
 async function doAuth(signup){
   const email=$('em').value.trim(),password=$('pw').value;
   if(!email||password.length<6){$('amsg').textContent='Enter an email and a password of at least 6 characters.';return}
@@ -597,7 +685,6 @@ async function doAuth(signup){
   const {data,error}=signup?await sb.auth.signUp({email,password}):await sb.auth.signInWithPassword({email,password});
   if(error){$('amsg').textContent=error.message;return}
   if(signup&&!data.session){$('amsg').textContent='Account created. Check your email and tap the confirmation link, then log in.';return}
-  $('auth').close();
 }
 $('forgot').onclick=async()=>{
   const email=$('em').value.trim();
@@ -611,13 +698,13 @@ $('npsave').onclick=async()=>{
   if(password.length<6){$('npmsg').textContent='Use at least 6 characters.';return}
   const {error}=await sb.auth.updateUser({password});
   if(error){$('npmsg').textContent=error.message;return}
-  $('np').value='';$('newpw').close();
+  $('np').value='';$('newpw').close();recovering=false;applyAuth();
 };
 $('login').onclick=()=>doAuth(false);
 $('signup').onclick=()=>doAuth(true);
 
 /* ---- share form ---- */
-$('add').onclick=()=>{if(!user){$('amsg').textContent='Log in first to share a place.';$('auth').showModal();return}if(editing)closeForm(true);formOpen=true;$('form').classList.add('open')};
+$('add').onclick=()=>{if(!user){showGate('Log in first to share a place.');return}if(editing)closeForm(true);formOpen=true;$('form').classList.add('open')};
 $('cancel').onclick=()=>closeForm(true);
 function closeForm(discard){formOpen=false;$('form').classList.remove('open');if(pin){map.removeLayer(pin);pin=null}
   ['ftitle','ftext','fprice'].forEach(i=>$(i).value='');$('fdiet').value='';resetMedia(discard===true);editing=null;$('formtitle').textContent='Share a place';$('save').textContent='Publish';$('pubmsg').textContent='';$('pinhint').textContent='Tap the map to drop a pin.'}
@@ -741,7 +828,7 @@ function clipVideo(file,start,end,prog){
 }
 
 $('save').onclick=async()=>{
-  if(!user){$('auth').showModal();return}
+  if(!user){showGate();return}
   if(!pin){$('pinhint').textContent='Drop a pin on the map first.';return}
   const title=$('ftitle').value.trim();if(!title){$('ftitle').focus();return}
   const type=$('ftype').value,ll=pin.getLatLng(),btn=$('save');
@@ -803,8 +890,7 @@ $('save').onclick=async()=>{
   }catch(e){const m='Could not publish: '+(e.message||'unknown error')+' Your photos and video are still here. Tap the button again to retry, or remove any of them.';$('pinhint').textContent=m;$('pubmsg').textContent=m}
   finally{btn.disabled=false;btn.textContent=editing?'Save changes':'Publish'}
 };
-if(matchMedia('(prefers-reduced-motion: reduce)').matches){const w=document.querySelector('.walk');if(w&&w.pauseAnimations)w.pauseAnimations()}
-load();
+if(matchMedia('(prefers-reduced-motion: reduce)').matches){document.querySelectorAll('.walk').forEach(w=>{if(w.pauseAnimations)w.pauseAnimations()})}
 </script>
 </body>
 </html>
