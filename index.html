@@ -181,6 +181,13 @@ body.locked header,body.locked main{display:none}
 #scopebar{order:9;flex:1 1 100%;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:#47585f}
 #scopebar[hidden]{display:none}
 #scopebar button{padding:3px 10px;font-size:13px}
+
+/* ---- booking ---- */
+.bookgov{background:#f26b00;border-color:#f26b00;color:#14232b}
+.bkgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#mybk{color:var(--ink);font-weight:600;font-size:14px;text-decoration:underline}
+@media(max-width:760px){#mybk{order:3}}
+.bkgrid>div{min-width:0}.bkgrid input{min-width:0;width:100%}#bk{overflow-x:hidden}
 </style>
 </head>
 <body>
@@ -221,6 +228,7 @@ body.locked header,body.locked main{display:none}
   </div>
   <button id="add"><span class="full">Share a place</span><span class="short">+ Share</span></button>
   <a id="addstay" href="host.html"><span class="full">Add Stay</span><span class="short">+ Stay</span></a>
+  <a id="mybk" href="host.html#/bookings">My bookings</a>
   <span class="who" id="who"></span>
   <div id="scopebar" hidden><span id="scopetxt"></span> <button class="ghost" id="scope" type="button"></button></div>
   <button class="ghost" id="authbtn">Log in</button>
@@ -311,6 +319,26 @@ body.locked header,body.locked main{display:none}
   <div id="rbody" class="rbody" aria-live="polite"></div>
   <p class="hint">Estimates only, without live traffic. Routes © OpenStreetMap contributors. Your start point is sent to a public routing server (FOSSGIS).</p>
 </section>
+
+<dialog id="bk" aria-label="Request a booking">
+  <h2 style="margin:0" id="bktitle">Request a booking</h2>
+  <p class="hint" id="bkkind"></p>
+  <form id="bkf" novalidate>
+    <label for="bk_name">Your name</label><input id="bk_name" required maxlength="80" autocomplete="name">
+    <label for="bk_phone">Your phone number</label><input id="bk_phone" type="tel" required maxlength="20" autocomplete="tel">
+    <div class="bkgrid"><div><label for="bk_in">Check-in</label><input id="bk_in" type="date" required></div><div><label for="bk_out">Check-out</label><input id="bk_out" type="date" required></div></div>
+    <div class="bkgrid"><div><label for="bk_guests">Guests</label><input id="bk_guests" type="number" min="1" max="24" value="1" required></div><div><label for="bk_rooms">Rooms (optional)</label><input id="bk_rooms" type="number" min="1" max="8"></div></div>
+    <div id="bkgov" hidden>
+      <label for="bk_nat">Nationality</label><input id="bk_nat" maxlength="60">
+      <label for="bk_idt">ID you will carry</label><select id="bk_idt"><option value="">Choose…</option><option>Aadhaar</option><option>Passport</option><option>Voter ID</option><option>Driving licence</option><option>Other photo ID</option></select>
+      <p class="hint">A registered homestay must note every guest's ID at check-in and report foreign guests to the authorities. Carry the original. Foreign guests need their passport and visa.</p>
+    </div>
+    <label for="bk_msg">Message to the host (optional)</label><textarea id="bk_msg" rows="3" maxlength="500"></textarea>
+    <p class="hint" id="bkwarn"></p>
+    <p class="hint" id="bkmsg" role="alert" style="color:#a8321f"></p>
+    <div class="row"><button type="submit" id="bksend">Send request</button><button type="button" class="ghost" id="bkcancel">Cancel</button></div>
+  </form>
+</dialog>
 
 <dialog id="lb" aria-label="Photo and video viewer"><button class="ghost" id="lbclose" type="button">Close ✕</button><div id="lbbody"></div></dialog>
 
@@ -433,6 +461,32 @@ function showRoute(m,rt){
 document.querySelectorAll('.mode').forEach(b=>b.onclick=()=>{if(dest)setMode(b.dataset.m)});
 $('rclose').onclick=()=>{$('route').hidden=true;routeLayer.clearLayers();pickStart=false;dest=null};
 map.on('click',e=>{if(!pickStart||!dest)return;pickStart=false;origin=e.latlng;setMode(rmode==='transit'?'car':rmode)});
+let bkPost=null;
+function openBooking(p){
+  if(!user){showGate();return}
+  bkPost=p;const gov=!!p.verified;
+  $('bktitle').textContent='Book: '+p.title;
+  $('bkgov').hidden=!gov;$('bk_nat').required=gov;$('bk_idt').required=gov;
+  $('bkkind').textContent=gov?'✔ Government-approved stay (Rajasthan Homestay Scheme, 2026)':'Normal stay';
+  $('bkwarn').textContent=gov?'No payment is taken on Pathik. The host confirms the booking and shares a contact number. Pay the host directly.':'This stay is NOT government-registered and Pathik has not checked it. Check the place and agree the price with the host yourself. No payment is taken on Pathik.';
+  const t=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
+  $('bk_in').min=t;$('bk_out').min=t;$('bkmsg').textContent='';$('bk').showModal();
+}
+$('bkcancel').onclick=()=>$('bk').close();
+$('bkf').onsubmit=async e=>{
+  e.preventDefault();$('bkmsg').textContent='';
+  if(!$('bkf').reportValidity())return;
+  const ci=$('bk_in').value,co=$('bk_out').value;
+  if(co<=ci){$('bkmsg').textContent='Check-out must be after check-in.';return}
+  const gov=!!bkPost.verified,btn=$('bksend');btn.disabled=true;
+  const row={post_id:bkPost.id,check_in:ci,check_out:co,guests:+$('bk_guests').value,rooms:$('bk_rooms').value?+$('bk_rooms').value:null,
+    guest_name:$('bk_name').value.trim(),phone:$('bk_phone').value.trim(),message:$('bk_msg').value.trim()||null,
+    nationality:gov?$('bk_nat').value.trim():null,id_type:gov?$('bk_idt').value:null};
+  const {error}=await sb.from('bookings').insert(row);
+  btn.disabled=false;
+  if(error){$('bkmsg').textContent=error.message;return}
+  $('bk').close();alert('Request sent! The host will contact you if they accept. You can follow it under My bookings.');
+};
 let cur=null;
 function openAuth(msg){showGate(msg)}
 async function loadComments(p,box,pop){
@@ -538,6 +592,7 @@ function show(p){
   el.innerHTML=`<strong>${esc(p.title)}</strong><br>${esc(p.body)}${priceHtml(p)}${dietHtml(p)?'<div style="margin-top:6px">'+dietHtml(p)+'</div>':''}${vHtml(p)?'<div style="margin-top:6px">'+vHtml(p)+'</div>':''}`;
   const gl=gallery(p,false);if(gl)el.appendChild(gl);
   const rb=document.createElement('button');rb.className='ghost';rb.style.marginTop='8px';rb.textContent='Directions';rb.onclick=()=>openRoute(p);el.appendChild(rb);
+  if(p.type==='stay'&&user&&p.user_id!==user.id){const bb=document.createElement('button');bb.className=p.verified?'bookgov':'ghost';bb.style.cssText='margin:8px 0 0 6px';bb.textContent=p.verified?'Book (govt-approved)':'Request booking';bb.onclick=()=>openBooking(p);el.appendChild(bb)}
   if(user&&p.user_id===user.id&&p.verified){const n=document.createElement('p');n.className='hint';n.textContent='Government-registered listing. Manage it from Add Stay.';el.appendChild(n)}
   else if(user&&p.user_id===user.id){
     const r=document.createElement('div');r.className='row';r.style.marginTop='8px';
