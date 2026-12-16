@@ -34,6 +34,7 @@ button.danger{background:#fff;color:var(--chili);border-color:var(--chili)}
 .badge{display:inline-block;font-size:12px;font-weight:600;border-radius:99px;padding:2px 10px;background:#eef3f1;border:1px solid var(--line)}
 .badge.temporary,.badge.approved{background:#e3f4e1;border-color:#1b6e14;color:#1b6e14}
 .badge.rejected,.badge.expired{background:#fbebe7;border-color:#a8321f;color:#a8321f}
+.badge.govt{background:#ffe9d4;border-color:#f26b00;color:#7a3300}
 .badge.submitted{background:#fdf3d6;border-color:#b8860b;color:#6a4a00}
 table{width:100%;border-collapse:collapse}th,td{border:1px solid var(--line);padding:6px;text-align:left;vertical-align:top;font-size:14px}
 .scroll{overflow-x:auto}
@@ -56,7 +57,7 @@ table{width:100%;border-collapse:collapse}th,td{border:1px solid var(--line);pad
 </style>
 </head>
 <body>
-<header class="top"><a class="back" href="index.html">← Map</a><span class="brand" aria-label="Pathik"><b class="s">Pa</b><b class="w">th</b><b class="g">ik</b></span><span class="title">Add your stay</span><span class="who" id="who"></span></header>
+<header class="top"><a class="back" href="index.html">← Map</a><span class="brand" aria-label="Pathik"><b class="s">Pa</b><b class="w">th</b><b class="g">ik</b></span><span class="title">Add your stay</span><a class="back" href="#/">My stays</a><a class="back" href="#/bookings">Bookings</a><span class="who" id="who"></span></header>
 <main id="app"></main>
 <div id="toast" role="status"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.min.js"></script>
@@ -199,6 +200,7 @@ async function route(){
   try{
     if(page==='new')return openWizard(null);
     if(page==='edit')return openWizard(id);
+    if(page==='bookings')return bookingsView();
     if(page==='print')return printView(id);
     if(page==='cert')return certView(id);
     if(page==='register')return registerView(id);
@@ -217,7 +219,7 @@ async function dashboard(){
   const app=$('#app');app.innerHTML='<p class="muted">Loading…</p>';
   const {data,error}=await sb.from('homestay_applications').select('*').order('created_at',{ascending:false});
   if(error){app.innerHTML=setupMsg(error);return}
-  let h=`<section class="card"><h2>Add a stay on Pathik</h2><p>Only households registered under the <b>Rajasthan Homestay (Paying Guest House) Scheme, 2026</b> are listed as stays. Prepare your application here (Forms A and F, the checklist and the undertaking), print it, sign it and file it at your Tourist Reception Centre. The Department takes applications offline for now (clause 3(7) of the scheme). Pathik lists your stay after you upload the certificate the Department gives you.</p><a class="btn" href="#/new">Start a new application</a></section>`;
+  let h=`<section class="card"><h2>Add a stay on Pathik</h2><p>Only households registered under the <b>Rajasthan Homestay (Paying Guest House) Scheme, 2026</b> are listed as stays. Prepare your application here (Forms A and F, the checklist and the undertaking), print it, sign it and file it at your Tourist Reception Centre. The Department takes applications offline for now (clause 3(7) of the scheme). Pathik lists your stay after you upload the certificate the Department gives you.</p><div class="row"><a class="btn" href="#/new">Start a new application</a><a class="btn ghost" href="#/bookings">Booking requests and my trips</a></div></section>`;
   if(!data.length)h+='<p class="muted">You have no applications yet.</p>';
   data.forEach(a=>{
     const d=a.data||{},[lab,info]=STATUS[a.status]||[a.status,''];
@@ -510,6 +512,42 @@ async function renewView(id){
     const {error}=await sb.from('homestay_renewals').insert({application_id:id,challan_no:o.challan_no,challan_amount:o.challan_amount===''?null:o.challan_amount});
     if(error){$('#rmsg').textContent=error.message;return}toast('Renewal request recorded');renewView(id);
   };
+}
+
+/* ---------------- bookings: requests for my stays, and my own trips ---------------- */
+async function bookingsView(){
+  const app=$('#app');app.innerHTML='<p class="muted">Loading…</p>';
+  const {data,error}=await sb.from('bookings').select('*').order('created_at',{ascending:false});
+  if(error){app.innerHTML=setupMsg(error);return}
+  const rows=data||[],mine=rows.filter(b=>b.host_id===user.id),trips=rows.filter(b=>b.guest_id===user.id);
+  const nights=b=>Math.max(1,Math.round((new Date(b.check_out)-new Date(b.check_in))/864e5));
+  const ST={requested:'Waiting for the host',accepted:'Accepted',declined:'Declined',cancelled:'Cancelled',completed:'Completed'};
+  const badges=b=>`<span class="badge ${b.status==='accepted'||b.status==='completed'?'approved':b.status==='requested'?'submitted':'rejected'}">${ST[b.status]||esc(b.status)}</span> ${b.kind==='govt'?'<span class="badge govt">✔ Govt-approved stay</span>':'<span class="badge">Normal stay</span>'}`;
+  const when=b=>`${fdate(b.check_in)} → ${fdate(b.check_out)} · ${nights(b)} night(s) · ${b.guests} guest(s)${b.rooms?' · '+b.rooms+' room(s)':''}`;
+  const hostCard=b=>`<section class="card" data-id="${esc(b.id)}"><div>${badges(b)}</div><h3>${esc(b.stay_title||'Stay')}</h3><p>${when(b)}</p>
+    <p><b>${esc(b.guest_name)}</b> · ${esc(b.phone)}${b.kind==='govt'?` · ${esc(b.nationality||'')} · ID: ${esc(b.id_type||'')}`:''}</p>
+    ${b.message?`<p class="muted">“${esc(b.message)}”</p>`:''}
+    ${b.status==='requested'?`<div class="fld"><label for="c_${esc(b.id)}">Your phone number to share with the guest <b class="rq">*</b></label><input id="c_${esc(b.id)}" data-c type="tel" maxlength="20"></div><div class="fld"><label for="n_${esc(b.id)}">Note for the guest (optional)</label><textarea id="n_${esc(b.id)}" data-n rows="2" maxlength="500"></textarea></div><p class="hint" data-err role="alert" style="color:#a8321f"></p><div class="row"><button data-act="accepted">Accept</button><button class="danger" data-act="declined">Decline</button></div>`:''}
+    ${b.status==='accepted'?`<p class="muted">Shared contact: ${esc(b.host_contact||'')}.${b.kind==='govt'?' Note this guest in your Form E register at check-in.':''}</p><div class="row"><button class="ghost" data-act="completed">Mark completed</button><button class="danger" data-act="cancelled">Cancel booking</button></div>`:''}</section>`;
+  const tripCard=b=>`<section class="card" data-id="${esc(b.id)}"><div>${badges(b)}</div><h3>${esc(b.stay_title||'Stay')}</h3><p>${when(b)}</p>
+    ${b.status==='accepted'?`<p><b>Host contact:</b> ${esc(b.host_contact||'')}</p>`:''}${b.host_note?`<p class="muted">Host note: ${esc(b.host_note)}</p>`:''}
+    ${b.status==='requested'||b.status==='accepted'?`<div class="row"><button class="danger" data-act="cancelled">Cancel request</button></div>`:''}</section>`;
+  app.innerHTML=`<section class="card"><h2>Bookings</h2><p class="muted">Pathik passes requests between guests and hosts. No payment is taken here: guests pay the host directly.</p><a class="btn ghost" href="#/">Back</a></section>
+  <h3>Requests for my stays</h3>${mine.length?mine.map(hostCard).join(''):'<p class="muted">No requests yet.</p>'}
+  <h3>My trips</h3>${trips.length?trips.map(tripCard).join(''):'<p class="muted">You have not requested a stay yet.</p>'}`;
+  $$('[data-act]').forEach(btn=>btn.onclick=async()=>{
+    const card=btn.closest('.card'),id=card.dataset.id,act=btn.dataset.act,patch={status:act};
+    if(act==='accepted'){
+      const c=$('[data-c]',card).value.trim();
+      if(!/^[0-9+\-\s]{6,20}$/.test(c)){$('[data-err]',card).textContent='Enter a phone number (6 to 20 digits) so the guest can reach you.';return}
+      patch.host_contact=c;patch.host_note=$('[data-n]',card).value.trim()||null;
+    }else if(act==='declined'){const n=$('[data-n]',card);if(n)patch.host_note=n.value.trim()||null}
+    else if(!confirm('Are you sure?'))return;
+    btn.disabled=true;
+    const {error}=await sb.from('bookings').update(patch).eq('id',id);
+    if(error){toast(error.message);btn.disabled=false;return}
+    toast('Updated');bookingsView();
+  });
 }
 init();
 </script>
