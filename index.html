@@ -185,9 +185,27 @@ body.locked header,body.locked main{display:none}
 /* ---- booking ---- */
 .bookgov{background:#f26b00;border-color:#f26b00;color:#14232b}
 .bkgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-#mybk{color:var(--ink);font-weight:600;font-size:14px;text-decoration:underline}
-@media(max-width:760px){#mybk{order:3}}
+#bell{padding:5px 12px;font-size:14px}#bellcount{display:inline-block;min-width:20px;padding:0 6px;border-radius:99px;background:#f26b00;color:#14232b;font-weight:800;text-align:center}
+@media(max-width:760px){#bell{order:3}}
 .bkgrid>div{min-width:0}.bkgrid input{min-width:0;width:100%}#bk{overflow-x:hidden}
+
+/* ---- bookings: banner, list, payment ---- */
+.bookbtn{background:var(--teal);border-color:var(--teal)}
+#bkbanner{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:2600;background:#14232b;color:#fff;border-radius:14px;padding:10px 14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;max-width:calc(100vw - 20px);box-shadow:0 8px 24px rgba(0,0,0,.3)}
+#bkbanner[hidden]{display:none}
+#bkbanner button{padding:3px 10px;font-size:14px}
+#bkl{width:min(560px,96vw);max-height:92vh;overflow:auto}
+.dlghead{display:flex;justify-content:space-between;align-items:center;gap:8px;position:sticky;top:0;background:#fff;padding-bottom:8px}
+.bcard{border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0}
+.bcard h4{margin:8px 0 4px;font-size:17px}.bcard p{margin:4px 0}
+.badge{display:inline-block;font-size:12px;font-weight:600;border-radius:99px;padding:2px 9px;background:#eef3f1;border:1px solid var(--line)}
+.badge.ok{background:#e3f4e1;border-color:#1b6e14;color:#1b6e14}.badge.wait{background:#fdf3d6;border-color:#b8860b;color:#6a4a00}.badge.bad{background:#fbebe7;border-color:#a8321f;color:#a8321f}.badge.gv{background:#ffe9d4;border-color:#f26b00;color:#7a3300}
+.bf{margin:8px 0}.bf label{display:block;font-weight:600;margin-bottom:3px}
+.err{color:#a8321f}
+.bcard .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+a.btn.pay{display:inline-block;background:var(--chili);color:#fff;border-radius:var(--r);padding:8px 14px;font-weight:600;text-decoration:none}
+#bkf .row{position:sticky;bottom:0;background:#fff;padding:10px 0}
+#bellcount[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -228,7 +246,7 @@ body.locked header,body.locked main{display:none}
   </div>
   <button id="add"><span class="full">Share a place</span><span class="short">+ Share</span></button>
   <a id="addstay" href="host.html"><span class="full">Add Stay</span><span class="short">+ Stay</span></a>
-  <a id="mybk" href="host.html#/bookings">My bookings</a>
+  <button class="ghost" id="bell" type="button">🔔 Bookings <span id="bellcount" hidden></span></button>
   <span class="who" id="who"></span>
   <div id="scopebar" hidden><span id="scopetxt"></span> <button class="ghost" id="scope" type="button"></button></div>
   <button class="ghost" id="authbtn">Log in</button>
@@ -338,6 +356,13 @@ body.locked header,body.locked main{display:none}
     <p class="hint" id="bkmsg" role="alert" style="color:#a8321f"></p>
     <div class="row"><button type="submit" id="bksend">Send request</button><button type="button" class="ghost" id="bkcancel">Cancel</button></div>
   </form>
+</dialog>
+
+<div id="bkbanner" hidden role="status"><span id="bkbtxt"></span> <button class="ghost" id="bkview" type="button">View</button><button class="ghost" id="bkx" type="button" aria-label="Dismiss">×</button></div>
+
+<dialog id="bkl" aria-label="Bookings">
+  <div class="dlghead"><h2 style="margin:0">Bookings</h2><button class="ghost" id="bklclose" type="button">Close</button></div>
+  <div id="bklbody"></div>
 </dialog>
 
 <dialog id="lb" aria-label="Photo and video viewer"><button class="ghost" id="lbclose" type="button">Close ✕</button><div id="lbbody"></div></dialog>
@@ -484,9 +509,124 @@ $('bkf').onsubmit=async e=>{
     nationality:gov?$('bk_nat').value.trim():null,id_type:gov?$('bk_idt').value:null};
   const {error}=await sb.from('bookings').insert(row);
   btn.disabled=false;
-  if(error){$('bkmsg').textContent=error.message;return}
-  $('bk').close();alert('Request sent! The host will contact you if they accept. You can follow it under My bookings.');
+  if(error){$('bkmsg').textContent='Could not send the request: '+error.message;$('bkmsg').scrollIntoView({block:'center'});return}
+  $('bk').close();banner('Request sent. The host sees it right away. Watch 🔔 Bookings for the reply.');pollBookings();
 };
+const E=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+let bks=[],snap=null,pollT=null;
+const ST={requested:'Waiting for the host',accepted:'Accepted',declined:'Declined',cancelled:'Cancelled',completed:'Completed'};
+const PS={none:'Payment pending',claimed:'Payment reported',received:'Payment confirmed'};
+const UPI_RE=/^[A-Za-z0-9.\-_]{2,256}@[A-Za-z]{2,64}$/;
+const nightsOf=b=>Math.max(1,Math.round((new Date(b.check_out)-new Date(b.check_in))/864e5));
+const dmy=x=>x?new Date(x+'T00:00:00').toLocaleDateString('en-GB'):'';
+function bkCounts(){
+  if(!user)return 0;
+  const h=bks.filter(b=>b.host_id===user.id),g=bks.filter(b=>b.guest_id===user.id);
+  return h.filter(b=>b.status==='requested').length+h.filter(b=>b.status==='accepted'&&b.payment_status==='claimed').length+g.filter(b=>b.status==='accepted'&&b.payment_status==='none').length;
+}
+function paintBell(){const n=bkCounts();$('bellcount').textContent=n;$('bellcount').hidden=!n}
+function banner(m){$('bkbtxt').textContent=m;$('bkbanner').hidden=false}
+async function pollBookings(first){
+  if(!user)return;
+  const {data,error}=await sb.from('bookings').select('*').order('created_at',{ascending:false});
+  if(error||!user)return;
+  bks=data||[];const now={};bks.forEach(b=>{now[b.id]=b.status+'|'+b.payment_status});
+  if(snap){
+    for(const b of bks){
+      const old=snap[b.id],mine=b.host_id===user.id,t=b.stay_title||'the stay';
+      if(old===undefined&&mine&&b.status==='requested'){banner(`New booking request from ${b.guest_name} for ${t}.`);break}
+      if(old!==undefined&&old!==now[b.id]){
+        if(b.guest_id===user.id&&b.status==='accepted'&&old.startsWith('requested'))banner(`Your booking for ${t} was accepted. You can pay now.`);
+        else if(b.guest_id===user.id&&b.status==='declined')banner(`Your booking for ${t} was declined.`);
+        else if(mine&&b.payment_status==='claimed')banner(`${b.guest_name} says the payment for ${t} is done. Please confirm it.`);
+        else if(b.guest_id===user.id&&b.payment_status==='received')banner(`Payment confirmed for ${t}.`);
+        break;
+      }
+    }
+  }else if(first&&bkCounts()>0)banner(`You have ${bkCounts()} booking update(s) waiting.`);
+  snap=now;paintBell();if($('bkl').open)renderBookings();
+}
+function startBookings(){snap=null;pollBookings(true);clearInterval(pollT);pollT=setInterval(()=>pollBookings(),30000);if(location.hash==='#bookings')setTimeout(openBookings,400)}
+function stopBookings(){clearInterval(pollT);snap=null;bks=[];$('bkbanner').hidden=true;if($('bkl').open)$('bkl').close();paintBell()}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&user&&entered)pollBookings()});
+async function openBookings(){await pollBookings();renderBookings();$('bkbanner').hidden=true;if(!$('bkl').open)$('bkl').showModal()}
+$('bell').onclick=openBookings;$('bkview').onclick=openBookings;$('bkx').onclick=()=>{$('bkbanner').hidden=true};$('bklclose').onclick=()=>$('bkl').close();
+async function bkUpdate(id,patch,errEl){
+  const {error}=await sb.from('bookings').update(patch).eq('id',id);
+  if(error){errEl.textContent=error.message;return false}
+  await pollBookings();return true;
+}
+function badges(b){
+  const w=E('div');
+  w.append(E('span','badge '+(b.status==='accepted'||b.status==='completed'?'ok':b.status==='requested'?'wait':'bad'),ST[b.status]||b.status),' ',E('span','badge'+(b.kind==='govt'?' gv':''),b.kind==='govt'?'✔ Govt-approved stay':'Normal stay'));
+  if(b.status==='accepted')w.append(' ',E('span','badge '+(b.payment_status==='received'?'ok':'wait'),PS[b.payment_status]||''));
+  return w;
+}
+function field(label,id,type,extra){
+  const d=E('div','bf');const l=E('label',null,label);l.htmlFor=id;const i=E(type==='area'?'textarea':'input');i.id=id;
+  if(type==='area'){i.rows=2;i.maxLength=500}else{i.type=type||'text'}
+  Object.assign(i,extra||{});d.append(l,i);return d;
+}
+function hostCard(b){
+  const c=E('div','bcard');
+  c.append(badges(b),E('h4',null,b.stay_title||'Stay'),E('p',null,`${dmy(b.check_in)} → ${dmy(b.check_out)} · ${nightsOf(b)} night(s) · ${b.guests} guest(s)${b.rooms?' · '+b.rooms+' room(s)':''}`),
+    E('p',null,`${b.guest_name} · ${b.phone}${b.kind==='govt'?` · ${b.nationality||''} · ID: ${b.id_type||''}`:''}`));
+  if(b.message)c.append(E('p','hint','“'+b.message+'”'));
+  const err=E('p','hint err');err.setAttribute('role','alert');
+  if(b.status==='requested'){
+    c.append(field('Total amount you want (₹)','am_'+b.id,'number',{min:1,step:'any'}),field('Your UPI ID for payment','up_'+b.id,'text',{placeholder:'name@bank',maxLength:80}),field('Your phone number for the guest','ph_'+b.id,'tel',{maxLength:20}),field('Note for the guest (optional)','nt_'+b.id,'area'),err);
+    const r=E('div','row'),acc=E('button',null,'Accept'),rej=E('button','danger','Reject');
+    acc.onclick=async()=>{
+      const am=+$('am_'+b.id).value,up=$('up_'+b.id).value.trim(),ph=$('ph_'+b.id).value.trim();
+      if(!(am>0)){err.textContent='Enter the amount in rupees.';return}
+      if(!UPI_RE.test(up)){err.textContent='Enter a valid UPI ID, like name@bank.';return}
+      if(!/^[0-9+\-\s]{6,20}$/.test(ph)){err.textContent='Enter your phone number.';return}
+      acc.disabled=true;if(!await bkUpdate(b.id,{status:'accepted',amount:am,host_upi:up,host_contact:ph,host_note:$('nt_'+b.id).value.trim()||null},err))acc.disabled=false;
+    };
+    rej.onclick=async()=>{rej.disabled=true;if(!await bkUpdate(b.id,{status:'declined',host_note:$('nt_'+b.id).value.trim()||null},err))rej.disabled=false};
+    r.append(acc,rej);c.append(r);
+  }
+  if(b.status==='accepted'){
+    c.append(E('p','hint',`Amount ₹${b.amount} · your UPI ${b.host_upi} · contact ${b.host_contact}`));
+    if(b.payment_status==='none')c.append(E('p',null,'Waiting for the guest to pay.'));
+    if(b.payment_status==='claimed')c.append(E('p',null,`The guest says they paid${b.payment_ref?' (reference '+b.payment_ref+')':''}. Check your UPI app, then confirm.`));
+    c.append(err);const r=E('div','row');
+    if(b.payment_status==='claimed'){const ok=E('button',null,'Payment received');ok.onclick=async()=>{ok.disabled=true;if(!await bkUpdate(b.id,{payment_status:'received'},err))ok.disabled=false};r.append(ok)}
+    if(b.payment_status==='received'){const dn=E('button','ghost','Mark completed');dn.onclick=async()=>{await bkUpdate(b.id,{status:'completed'},err)};r.append(dn)}
+    const cx=E('button','danger','Cancel booking');cx.onclick=async()=>{if(confirm('Cancel this booking?'))await bkUpdate(b.id,{status:'cancelled'},err)};r.append(cx);
+    c.append(r);
+  }
+  return c;
+}
+function upiLink(b){return 'upi://pay?pa='+encodeURIComponent(b.host_upi)+'&pn='+encodeURIComponent((b.stay_title||'Pathik stay').slice(0,40))+'&am='+Number(b.amount).toFixed(2)+'&cu=INR&tn='+encodeURIComponent('Pathik booking '+String(b.id).slice(0,8))}
+function tripCard(b){
+  const c=E('div','bcard');
+  c.append(badges(b),E('h4',null,b.stay_title||'Stay'),E('p',null,`${dmy(b.check_in)} → ${dmy(b.check_out)} · ${nightsOf(b)} night(s) · ${b.guests} guest(s)`));
+  if(b.host_note)c.append(E('p','hint','Host note: '+b.host_note));
+  const err=E('p','hint err');err.setAttribute('role','alert');
+  if(b.status==='accepted'){
+    c.append(E('p',null,`Host contact: ${b.host_contact}`));
+    if(b.payment_status==='none'){
+      c.append(E('p',null,`Pay ₹${b.amount} to the host.`));
+      const a=E('a','btn pay','Pay ₹'+b.amount+' with UPI');a.href=upiLink(b);
+      const cp=E('button','ghost','Copy UPI ID');cp.type='button';cp.onclick=async()=>{try{await navigator.clipboard.writeText(b.host_upi);cp.textContent='Copied'}catch{cp.textContent=b.host_upi}};
+      c.append(E('p','hint',`UPI ID: ${b.host_upi}. Check the name shown in your UPI app before paying. Pathik does not hold your money.`));
+      const r=E('div','row');r.append(a,cp);c.append(r,field('Payment reference (optional)','rf_'+b.id,'text',{maxLength:40}),err);
+      const done=E('button',null,'I have paid');done.onclick=async()=>{done.disabled=true;if(!await bkUpdate(b.id,{payment_status:'claimed',payment_ref:$('rf_'+b.id).value.trim()||null},err))done.disabled=false};c.append(done);
+    }else if(b.payment_status==='claimed')c.append(E('p',null,'You reported the payment. Waiting for the host to confirm.'));
+    else c.append(E('p',null,'✔ Payment confirmed by the host. Your stay is booked.'));
+  }
+  if(['requested','accepted'].includes(b.status)&&b.payment_status!=='received'){
+    c.append(err);const cx=E('button','danger','Cancel request');cx.onclick=async()=>{if(confirm('Cancel this booking?'))await bkUpdate(b.id,{status:'cancelled'},err)};c.append(cx);
+  }
+  return c;
+}
+function renderBookings(){
+  const box=$('bklbody');box.textContent='';
+  const host=bks.filter(b=>b.host_id===user.id),trips=bks.filter(b=>b.guest_id===user.id);
+  const sec=(t,list,mk)=>{box.append(E('h3',null,t));if(!list.length)box.append(E('p','hint','Nothing here yet.'));list.forEach(b=>box.append(mk(b)))};
+  sec('Requests for my stays',host,hostCard);sec('My trips',trips,tripCard);
+}
 let cur=null;
 function openAuth(msg){showGate(msg)}
 async function loadComments(p,box,pop){
@@ -592,7 +732,9 @@ function show(p){
   el.innerHTML=`<strong>${esc(p.title)}</strong><br>${esc(p.body)}${priceHtml(p)}${dietHtml(p)?'<div style="margin-top:6px">'+dietHtml(p)+'</div>':''}${vHtml(p)?'<div style="margin-top:6px">'+vHtml(p)+'</div>':''}`;
   const gl=gallery(p,false);if(gl)el.appendChild(gl);
   const rb=document.createElement('button');rb.className='ghost';rb.style.marginTop='8px';rb.textContent='Directions';rb.onclick=()=>openRoute(p);el.appendChild(rb);
-  if(p.type==='stay'&&user&&p.user_id!==user.id){const bb=document.createElement('button');bb.className=p.verified?'bookgov':'ghost';bb.style.cssText='margin:8px 0 0 6px';bb.textContent=p.verified?'Book (govt-approved)':'Request booking';bb.onclick=()=>openBooking(p);el.appendChild(bb)}
+  if(p.type==='stay'&&user){
+    if(p.user_id!==user.id){const bb=document.createElement('button');bb.className=p.verified?'bookgov':'bookbtn';bb.style.cssText='margin:8px 0 0 6px';bb.textContent='Book stay';bb.onclick=()=>openBooking(p);el.appendChild(bb)}
+    else el.appendChild(E('p','hint','This is your stay. Guests will see a “Book stay” button here.'))}
   if(user&&p.user_id===user.id&&p.verified){const n=document.createElement('p');n.className='hint';n.textContent='Government-registered listing. Manage it from Add Stay.';el.appendChild(n)}
   else if(user&&p.user_id===user.id){
     const r=document.createElement('div');r.className='row';r.style.marginTop='8px';
@@ -698,7 +840,7 @@ function showGate(msg){document.body.classList.add('locked');$('gate').hidden=fa
 function applyAuth(){
   const on=!!user;
   document.body.classList.toggle('locked',!on);$('gate').hidden=on;
-  if(!on){entered=false;locating=false;me=null;nearOnly=false;$('locgate').hidden=true;posts=[];youLayer.clearLayers();map.closePopup();$('route').hidden=true;routeLayer.clearLayers();dest=null;render();return}
+  if(!on){stopBookings();entered=false;locating=false;me=null;nearOnly=false;$('locgate').hidden=true;posts=[];youLayer.clearLayers();map.closePopup();$('route').hidden=true;routeLayer.clearLayers();dest=null;render();return}
   if(!entered&&!locating&&!recovering)startLocation();
 }
 function locFail(msg){locating=false;$('loctitle').textContent='Location needed';$('locmsg').textContent=msg+' Pathik shows places within 10 km of you.';$('locbtns').hidden=false}
@@ -719,7 +861,7 @@ function enterApp(){
     L.circleMarker([me.lat,me.lng],{radius:8,color:'#fff',weight:3,fillColor:'#2563eb',fillOpacity:1,interactive:false}).addTo(youLayer);
     map.fitBounds(L.latLng(me.lat,me.lng).toBounds(RADIUS*2));
   }
-  paintScope();load();
+  paintScope();load();startBookings();
 }
 $('locretry').onclick=startLocation;
 $('locskip').onclick=()=>{me=null;nearOnly=false;enterApp()};
